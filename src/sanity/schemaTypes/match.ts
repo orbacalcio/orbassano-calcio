@@ -200,6 +200,22 @@ export const match = defineType({
       validation: (r) => r.min(0),
     }),
     defineField({
+      name: "lndSync",
+      title: "Verifica comunicato LND",
+      description:
+        "Compilato in automatico ogni sera dal sync con i comunicati ufficiali LND (piemontevda.lnd.it). Se la partita non aveva un punteggio, il sync lo inserisce e mette lo stato su 'Terminata'; se il punteggio era già presente e non coincide, NON lo modifica e lo segnala via email. Non si modifica a mano.",
+      type: "object",
+      fieldset: "result",
+      readOnly: true,
+      fields: [
+        defineField({ name: "scoreHome", title: "Gol casa (LND)", type: "number" }),
+        defineField({ name: "scoreAway", title: "Gol trasferta (LND)", type: "number" }),
+        defineField({ name: "comunicato", title: "Comunicato", type: "string" }),
+        defineField({ name: "pdfUrl", title: "PDF del comunicato", type: "url" }),
+        defineField({ name: "syncedAt", title: "Letto il", type: "datetime" }),
+      ],
+    }),
+    defineField({
       name: "reportLink",
       title: "Tabellino esterno",
       description:
