@@ -48,8 +48,6 @@ const DATE_TOLERANCE_EXACT_DAYS = 1;
 const UNMATCHED_REPORT_DAYS = 7;
 /** Download in parallelo verso il sito LND: basso per non martellarlo. */
 const FETCH_CONCURRENCY = 3;
-/** Giorno del riepilogo settimanale (0 = domenica): venerdì, dopo i CU del giovedì. */
-const DIGEST_WEEKDAY = 5;
 
 const LND_FEDERATIONS = new Set(["figc-lnd", "figc-sgs"]);
 
@@ -102,11 +100,11 @@ const ROME_DATE = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
   day: "2-digit",
 });
-const ROME_WEEKDAY = new Intl.DateTimeFormat("en-US", {
+const ROME_HOUR = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Rome",
-  weekday: "short",
+  hour: "2-digit",
+  hourCycle: "h23",
 });
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** YYYY-MM-DD nel fuso di Roma. */
 export function romeDate(d: Date | string): string {
@@ -125,8 +123,9 @@ function dayDiff(a: string, b: string): number {
   );
 }
 
-export function isDigestDay(now: Date): boolean {
-  return WEEKDAYS.indexOf(ROME_WEEKDAY.format(now)) === DIGEST_WEEKDAY;
+/** Ora (0-23) nel fuso di Roma. */
+export function romeHour(now: Date): number {
+  return Number(ROME_HOUR.format(now));
 }
 
 // --------------------------------------------------------------- sanity
@@ -345,7 +344,7 @@ export function planSync(
     )
     .map((m) => {
       const gs = pendingGs.get(m._id);
-      let reason = "nessun risultato nei comunicati letti";
+      let reason = "in attesa di risultato ufficiale";
       if (conflicted.has(m._id)) {
         reason = "il comunicato riporta risultati diversi tra loro";
       } else if (gs) {
@@ -456,13 +455,17 @@ export async function runLndSync(opts: {
   client: SanityClient;
   apply: boolean;
   now?: Date;
-  /** Forza lettura comunicati e riepilogo anche fuori dal giorno digest. */
+  /**
+   * Riepilogo settimanale (cron del mercoledì sera): legge i comunicati
+   * anche senza partite in sospeso e manda l'email se c'è qualcosa da
+   * segnalare.
+   */
   forceDigest?: boolean;
 }): Promise<LndSyncReport> {
   const now = opts.now ?? new Date();
   const today = romeDate(now);
   const ranAt = now.toISOString();
-  const isDigest = opts.forceDigest === true || isDigestDay(now);
+  const isDigest = opts.forceDigest === true;
   const report: LndSyncReport = {
     ranAt,
     today,

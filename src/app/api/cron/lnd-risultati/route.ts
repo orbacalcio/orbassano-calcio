@@ -6,33 +6,43 @@ import {
   renderReportText,
   reportSubject,
 } from "@/lib/lnd/report";
-import { runLndSync, shouldNotify } from "@/lib/lnd/sync";
+import { romeHour, runLndSync, shouldNotify } from "@/lib/lnd/sync";
 import { sendTransactionalEmail } from "@/lib/mailer";
 import { isWriteClientConfigured, sanityWriteClient } from "@/sanity/writeClient";
 
 /**
  * Cron Vercel → sync risultati dai comunicati ufficiali LND.
  *
- * Pianificato in vercel.json ogni sera. Logica in src/lib/lnd/sync.ts:
- * legge i comunicati del C.R. Piemonte VdA e delle delegazioni di
- * Torino e Pinerolo, inserisce i risultati mancanti nelle partite in
- * calendario e manda un report email quando:
+ * Logica in src/lib/lnd/sync.ts: legge i comunicati del C.R. Piemonte
+ * VdA e delle delegazioni di Torino e Pinerolo, inserisce i risultati
+ * mancanti nelle partite in calendario e manda un report email quando:
  * - ha inserito almeno un risultato, o
  * - ha trovato un punteggio del sito diverso da quello ufficiale, o
- * - è venerdì (riepilogo settimanale) e ci sono partite senza
- *   risultato, righe non abbinate o errori.
+ * - è il riepilogo del mercoledì e ci sono partite in attesa di
+ *   risultato ufficiale, righe non abbinate o errori.
+ *
+ * Pianificazione (vercel.json, orari UTC):
+ * - ogni sera: giro normale;
+ * - mercoledì 18:30 e 19:30 UTC con `?digest=mercoledi`: riepilogo
+ *   settimanale alle 20:30 di Roma. I cron Vercel sono in UTC e Roma
+ *   cambia offset con l'ora legale, quindi ci sono due cron e parte
+ *   solo quello che cade nelle ore 20 di Roma (l'altro esce subito).
  *
  * Auth: Vercel manda `Authorization: Bearer $CRON_SECRET`. Senza
  * CRON_SECRET configurato la route rifiuta tutto.
  *
  * Lancio manuale (stessa auth):
  *   ?dry=1     anteprima, non scrive su Sanity e non manda email
- *   ?digest=1  forza lettura comunicati + riepilogo completo
+ *   ?digest=1  forza lettura comunicati + riepilogo completo, a
+ *              qualsiasi ora
  *
  * Env: CRON_SECRET, SANITY_API_WRITE_TOKEN, BREVO_API_KEY,
  * LND_SYNC_NOTIFY_EMAIL (destinatario report; default CLUB_INBOX_EMAIL,
  * poi info@orbassanocalcio.com).
  */
+
+/** Ora di Roma in cui deve partire il riepilogo del mercoledì (20:30). */
+const WEDNESDAY_DIGEST_ROME_HOUR = 20;
 
 /** Lettura di ~20 PDF da 1-2 MB in parallelo limitato: margine ampio. */
 export const maxDuration = 60;
@@ -56,7 +66,17 @@ export async function GET(req: NextRequest) {
 
   const params = req.nextUrl.searchParams;
   const dry = params.get("dry") === "1";
-  const forceDigest = params.get("digest") === "1";
+  const digestParam = params.get("digest");
+  if (
+    digestParam === "mercoledi" &&
+    romeHour(new Date()) !== WEDNESDAY_DIGEST_ROME_HOUR
+  ) {
+    return NextResponse.json({
+      ok: true,
+      skipped: "cron gemello del riepilogo: non è l'ora giusta a Roma",
+    });
+  }
+  const forceDigest = digestParam === "1" || digestParam === "mercoledi";
 
   if (!dry && !isWriteClientConfigured) {
     return NextResponse.json(

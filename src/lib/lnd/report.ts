@@ -76,7 +76,7 @@ function buildSections(r: LndSyncReport): Section[] {
     sections.push({
       title: `Partite senza risultato (${r.notFound.length})`,
       intro:
-        "Partite giocate da più di qualche giorno per cui non ho trovato il risultato nei comunicati letti. Inseriscile a mano oppure attendi il prossimo comunicato.",
+        "Partite giocate da almeno 6 giorni il cui risultato ufficiale non è ancora uscito nei comunicati LND. Puoi inserirlo a mano da Studio oppure attendere il prossimo comunicato.",
       rows: r.notFound.map(
         ({ match, reason }) =>
           `<strong>${esc(matchLabel(match))}</strong><br><span style="color:#626f8d;">${esc(reason)}</span>`,
