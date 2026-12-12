@@ -2,60 +2,12 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { MatchDatePill } from "@/components/calendario/MatchDatePill";
 import { TeamLogo } from "@/components/calendario/TeamLogo";
-import { APP_TIME_ZONE, getRomeDateParts } from "@/lib/date";
+import { APP_TIME_ZONE } from "@/lib/date";
+import type { BoardEntry } from "@/lib/weekly-matches";
 import type { YouthNextMatch } from "@/sanity/fetchers";
 
 const OUR_LOGO_SRC = "/Logo_Orbassano_2K.png";
 const OUR_FALLBACK_NAME = "Orbassano Calcio";
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export type BoardTeam = { slug: string; label: string };
-
-export type BoardEntry = {
-  team: BoardTeam;
-  match: YouthNextMatch;
-};
-
-/**
- * Chiave settimana (lunedi' della settimana, fuso Europe/Rome) di un
- * istante ISO. Due partite con la stessa chiave cadono nella stessa
- * settimana lun-dom.
- */
-function romeWeekKey(iso: string): string {
-  const { year, month, day, weekday } = getRomeDateParts(iso);
-  const daysFromMonday = (weekday + 6) % 7;
-  const monday = new Date(Date.UTC(year, month, day) - daysFromMonday * DAY_MS);
-  return monday.toISOString().slice(0, 10);
-}
-
-/**
- * Per ogni squadra (nell'ordine passato) prende la prossima partita in
- * programma e, se nella stessa settimana ce ne sono altre (turno
- * infrasettimanale, recupero), le aggiunge tutte: le doppie vanno
- * elencate. Le partite con data TBD non contano come "stessa
- * settimana" (la data e' un segnaposto). Squadre senza partite in
- * programma restano fuori.
- */
-export function selectWeeklyEntries(
-  teams: BoardTeam[],
-  matches: YouthNextMatch[],
-): BoardEntry[] {
-  const entries: BoardEntry[] = [];
-  for (const team of teams) {
-    const teamMatches = matches.filter((m) => m.teamSlug === team.slug);
-    const first = teamMatches[0];
-    if (!first) continue;
-    entries.push({ team, match: first });
-    if (first.isDateTbd) continue;
-    const week = romeWeekKey(first.date);
-    for (const m of teamMatches.slice(1)) {
-      if (m.isDateTbd) continue;
-      if (romeWeekKey(m.date) !== week) break;
-      entries.push({ team, match: m });
-    }
-  }
-  return entries;
-}
 
 function formatKickoff(iso: string): string {
   return new Date(iso).toLocaleTimeString("it-IT", {

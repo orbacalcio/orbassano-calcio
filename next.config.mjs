@@ -177,6 +177,17 @@ const comingSoonActive = process.env.COMING_SOON_MODE === "true";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // La story social /calendario/story legge font e logo da filesystem
+  // (readFile + process.cwd()): li includiamo esplicitamente nel bundle
+  // della function Vercel, il tracing automatico non li vede.
+  outputFileTracingIncludes: {
+    "/calendario/story": [
+      "./font/static/BigShoulders-Bold.ttf",
+      "./font/static/BigShoulders-ExtraBold.ttf",
+      "./font/static/BigShoulders-Black.ttf",
+      "./public/Logo_Orbassano_2K.png",
+    ],
+  },
   experimental: {
     // Abilita il componente <ViewTransition> di React (Next 16):
     // page transitions cross-fade native (browser View Transitions API)

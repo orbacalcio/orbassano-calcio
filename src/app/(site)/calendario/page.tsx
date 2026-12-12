@@ -1,57 +1,20 @@
 import type { Metadata } from "next";
-import {
-  UpcomingMatchesBoard,
-  selectWeeklyEntries,
-  type BoardTeam,
-} from "@/components/calendario/UpcomingMatchesBoard";
+import { UpcomingMatchesBoard } from "@/components/calendario/UpcomingMatchesBoard";
 import { SocietaHubCard } from "@/components/societa/SocietaHubCard";
 import { NeverGiveUpBanner } from "@/components/squadre/NeverGiveUpBanner";
 import { Container } from "@/components/ui/Container";
 import { HeaderMotif } from "@/components/ui/HeaderMotif";
 import { RevealOnScroll } from "@/components/ui/RevealOnScroll";
 import { sanityClient } from "@/sanity/client";
-import {
-  fetchTeamsList,
-  fetchUpcomingMatchesByTeamSlugs,
-  type TeamSummary,
-} from "@/sanity/fetchers";
+import { loadWeeklyMatches } from "@/lib/weekly-matches";
 import { settingsQuery } from "@/sanity/queries";
 
 // Il blocco "Le prossime partite" dipende dall'ora corrente (la finestra
 // scorre anche senza modifiche ai match): rigenerazione ISR ogni 30
 // minuti, oltre all'invalidazione immediata via tag "match"/"team".
+// Valore letterale: Next richiede segment config analizzabile
+// staticamente (deve restare = WEEKLY_MATCHES_REVALIDATE).
 export const revalidate = 1800;
-
-// Una partita resta nel blocco fino a 3 ore dopo il fischio d'inizio
-// (il link condiviso sui social non deve "perderla" mentre si gioca).
-const KEEP_AFTER_KICKOFF_MS = 3 * 60 * 60 * 1000;
-const HOUR_MS = 60 * 60 * 1000;
-
-// Categorie con partite ufficiali (Scuola Calcio esclusa).
-const MATCH_CATEGORIES = new Set(["Prima Squadra", "Juniores", "Settore Giovanile"]);
-
-/**
- * Label "media" da docs/TERMINOLOGY.md: "Allievi U17", "Juniores U19",
- * "Prima Squadra". Il nome CMS della Juniores e' solo "Under 19".
- */
-function boardLabel(team: TeamSummary): string {
-  const compact = team.name.replace(/Under\s+(\d+)/i, "U$1");
-  if (team.category === "Juniores" && !/juniores/i.test(compact)) {
-    return `Juniores ${compact}`;
-  }
-  return compact;
-}
-
-/**
- * Inizio della finestra "prossime partite", arrotondato all'ora: chiave
- * di cache stabile per la fetch Sanity (un ISO al millisecondo la
- * invaliderebbe a ogni render).
- */
-function upcomingWindowStartIso(): string {
-  const fromMs =
-    Math.floor((Date.now() - KEEP_AFTER_KICKOFF_MS) / HOUR_MS) * HOUR_MS;
-  return new Date(fromMs).toISOString();
-}
 
 export const metadata: Metadata = {
   alternates: { canonical: "/calendario" },
@@ -160,23 +123,12 @@ export default async function CalendarioPage() {
   // ha almeno una squadra attiva (team.isActive): una categoria non
   // iscritta quest'anno non deve avere una card che porta a un 404.
   // fetchTeamsByCategory filtra gia' isActive != false lato query.
-  const [settings, teams] = await Promise.all([
+  const [settings, { teams, entries: boardEntries }] = await Promise.all([
     fetchCalendarioPageSettings(),
-    fetchTeamsList(),
+    loadWeeklyMatches(),
   ]);
   const juniores = teams.filter((t) => t.category === "Juniores");
   const scolastico = teams.filter((t) => t.category === "Settore Giovanile");
-  // fetchTeamsList e' gia' ordinata per team.order (Prima Squadra,
-  // Juniores, U17 ... U14) e filtrata isActive.
-  const boardTeams: BoardTeam[] = teams
-    .filter((t) => MATCH_CATEGORIES.has(t.category))
-    .map((t) => ({ slug: t.slug, label: boardLabel(t) }));
-  const upcoming = await fetchUpcomingMatchesByTeamSlugs(
-    boardTeams.map((t) => t.slug),
-    upcomingWindowStartIso(),
-    revalidate,
-  );
-  const boardEntries = selectWeeklyEntries(boardTeams, upcoming);
   const cmsSections = settings.calendarioPageSections ?? [];
   const activeSlots = CARD_SLOTS.filter((slot) => {
     if (slot.category === "Juniores") return juniores.length > 0;
