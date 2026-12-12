@@ -152,7 +152,15 @@ export const match = defineType({
       name: "venue",
       title: "Stadio",
       description:
-        "Lascia vuoto per usare 'Centro Sportivo Aldo Porta' (default casa). Specifica per trasferte e campi neutri.",
+        "Lascia vuoto per usare 'Centro Sportivo Aldo Porta' (default casa). Specifica per trasferte e campi neutri. Compilato in automatico dal sync con i comunicati LND (programma gare / variazioni).",
+      type: "string",
+      fieldset: "details",
+    }),
+    defineField({
+      name: "venueAddress",
+      title: "Indirizzo campo",
+      description:
+        "Indirizzo del campo (es. 'Via Silone (ex Nazario Sauro)'). Compilato in automatico dal sync LND; usato per il link a Google Maps.",
       type: "string",
       fieldset: "details",
     }),

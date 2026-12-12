@@ -36,6 +36,14 @@ export type ProgrammaPdf = {
 
 export type FixtureKind = "programma" | "variazione";
 
+/** Campo di gioco come scritto nel comunicato, già in maiuscolo/minuscolo leggibile. */
+export type LndVenue = {
+  /** "Comunale \"Aldo Porta\" – Orbassano" */
+  name: string;
+  /** "Via Silone (ex Nazario Sauro)"; null se il documento non lo separa. */
+  address: string | null;
+};
+
 export type LndFixture = {
   home: string;
   away: string;
@@ -50,6 +58,8 @@ export type LndFixture = {
   /** Chiave categoria ("prima", "u19", "u17"...) dall'intestazione di sezione. */
   category: string | null;
   kind: FixtureKind;
+  /** Campo; null se il documento non lo indica (es. variazione di solo orario). */
+  venue: LndVenue | null;
   raw: string;
   pdf: ProgrammaPdf;
 };
@@ -213,6 +223,52 @@ function splitTeams(items: Item[]): [string, string] | null {
   ];
 }
 
+const SMALL_WORDS = new Set([
+  "di", "del", "della", "dello", "dei", "degli", "delle", "e", "ex", "al", "alla", "da", "in", "per",
+]);
+
+/** "COMUNALE \"ALDO PORTA\"" → "Comunale \"Aldo Porta\"". */
+export function prettyCase(s: string): string {
+  return s
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .split(" ")
+    .map((w, i) => {
+      if (i > 0 && SMALL_WORDS.has(w.replace(/^[("']+/, ""))) return w;
+      return w.replace(/(^|['’.\-/("])([a-zà-ù])/g, (_m, p: string, c: string) => p + c.toUpperCase());
+    })
+    .join(" ");
+}
+
+/** Impianto con codice federale in testa ("391 COMUNALE") → senza codice. */
+function stripFacilityCode(s: string): string {
+  return s.replace(/^\d+\s+/, "").trim();
+}
+
+function buildVenue(name: string, town: string, address: string): LndVenue | null {
+  const n = stripFacilityCode(name.replace(/\s+/g, " ").trim());
+  if (!n) return null;
+  const t = town.replace(/\s+/g, " ").trim();
+  const a = address.replace(/\s+/g, " ").trim();
+  return {
+    name: t ? `${prettyCase(n)} – ${prettyCase(t)}` : prettyCase(n),
+    address: a ? prettyCase(a) : null,
+  };
+}
+
+/** Inizio dell'indirizzo in un testo impianto+località+indirizzo tutto attaccato. */
+const RE_ADDRESS_START =
+  /\b(VIA|V\.LE|VIALE|CORSO|C\.SO|PIAZZA|P\.ZZA|PIAZZALE|STRADA|STR\.|LOCALITA'?|LOC\.|BORGATA|REG\.|REGIONE|FRAZ\.?|FRAZIONE|LARGO|LUNGO)\b/;
+
+function venueFromBlob(blob: string): LndVenue | null {
+  const text = blob.replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  const m = RE_ADDRESS_START.exec(text);
+  if (m && m.index > 0) return buildVenue(text.slice(0, m.index), "", text.slice(m.index));
+  return buildVenue(text, "", "");
+}
+
 /** Coppia valida solo se esattamente un lato è Orbassano. */
 function orbassanoPair(home: string, away: string): boolean {
   if (!norm(home) || !norm(away)) return false;
@@ -246,9 +302,24 @@ function trackSection(l: Line, st: SectionState): boolean {
 function parseProgrammaDelegazione(lines: Line[], pdf: ProgrammaPdf): LndFixture[] {
   const out: LndFixture[] = [];
   const st: SectionState = { category: null, giornata: null, fase: null };
+  // Colonne Impianto / Località / Indirizzo dall'intestazione della
+  // tabella (su una o tre righe a seconda della delegazione).
+  let impX: number | null = null;
+  let locX: number | null = null;
+  let indX: number | null = null;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (!l) continue;
+    const loc = l.items.find((it) => /^Localita/i.test(it.s));
+    const ind = l.items.find((it) => /^Indirizzo/i.test(it.s));
+    if (loc || ind) {
+      locX = loc?.x ?? locX;
+      indX = ind?.x ?? indX;
+      impX = null;
+    }
+    for (const it of l.items) {
+      if (it.s === "Impianto" && (impX === null || it.x < impX)) impX = it.x;
+    }
     if (trackSection(l, st)) continue;
     if (!/ORBASSANO/i.test(l.text)) continue;
     // Ancora: colonna A/R con almeno due nomi a sinistra.
@@ -262,14 +333,30 @@ function parseProgrammaDelegazione(lines: Line[], pdf: ProgrammaPdf): LndFixture
     // della riga dei nomi (data sopra, ora sotto).
     let date: string | null = null;
     let time: string | null = null;
+    const cols: Record<"imp" | "loc" | "ind", string[]> = { imp: [], loc: [], ind: [] };
+    const colXs = (
+      [
+        ["imp", impX],
+        ["loc", locX],
+        ["ind", indX],
+      ] as const
+    ).filter((c): c is readonly ["imp" | "loc" | "ind", number] => c[1] !== null);
     for (let j = Math.max(0, i - 3); j <= Math.min(lines.length - 1, i + 3); j++) {
       const n = lines[j];
-      if (!n || n.page !== l.page || Math.abs(n.y - l.y) > 10) continue;
+      // Il blocco di una partita sta a ±9pt dalla riga dei nomi; la
+      // partita successiva è ad almeno ~13pt.
+      if (!n || n.page !== l.page || Math.abs(n.y - l.y) > 9) continue;
       for (const it of n.items) {
-        if (it.x <= anchor.x || it.x > anchor.x + 70) continue;
-        const [d, t] = it.s.split(" ");
-        date ??= parseDate(d ?? "");
-        time ??= parseTime(it.s) ?? (t ? parseTime(t) : null);
+        if (it.x > anchor.x && it.x <= anchor.x + 70) {
+          const [d, t] = it.s.split(" ");
+          date ??= parseDate(d ?? "");
+          time ??= parseTime(it.s) ?? (t ? parseTime(t) : null);
+          if (parseDate(d ?? "") || parseTime(it.s)) continue;
+        }
+        if (impX === null || it.x < impX - 30 || !colXs.length) continue;
+        let best = colXs[0];
+        for (const c of colXs) if (best && Math.abs(it.x - c[1]) < Math.abs(it.x - best[1])) best = c;
+        if (best) cols[best[0]].push(it.s);
       }
     }
     if (!date) continue;
@@ -283,6 +370,7 @@ function parseProgrammaDelegazione(lines: Line[], pdf: ProgrammaPdf): LndFixture
       fase: anchor.s === "R" ? "R" : "A",
       category: st.category,
       kind: "programma",
+      venue: buildVenue(cols.imp.join(" "), cols.loc.join(" "), cols.ind.join(" ")),
       raw: `${teams[0]} - ${teams[1]} ${date} ${time ?? "--:--"}`,
       pdf,
     });
@@ -337,6 +425,24 @@ function parseCalendarioRegionale(lines: Line[], pdf: ProgrammaPdf): LndFixture[
     throw new Error(`${pdf.file}: colonne squadre non riconosciute`);
   }
 
+  // Dopo la giornata ("15A"): località e indirizzo, colonne ricavate allo
+  // stesso modo.
+  const gOf = (r: Row) => r.line.items.find((i) => i.x > r.dateIt.x && /^\d{1,2}[AR]$/.test(i.s));
+  const rightCounts = new Map<number, number>();
+  let rowsWithG = 0;
+  for (const r of rows) {
+    const g = gOf(r);
+    if (!g) continue;
+    rowsWithG++;
+    const xs = new Set(r.line.items.filter((i) => i.x > g.x).map((i) => Math.round(i.x)));
+    for (const x of xs) rightCounts.set(x, (rightCounts.get(x) ?? 0) + 1);
+  }
+  const rightCols = [...rightCounts]
+    .filter(([, c]) => c >= rowsWithG * COLUMN_SHARE)
+    .map(([x]) => x)
+    .sort((a, b) => a - b);
+  const addrX = rightCols[1] ?? Infinity;
+
   const out: LndFixture[] = [];
   for (const r of rows) {
     if (!/ORBASSANO/i.test(r.line.text)) continue;
@@ -351,7 +457,13 @@ function parseCalendarioRegionale(lines: Line[], pdf: ProgrammaPdf): LndFixture[
     const date = parseDate(r.dateIt.s);
     if (!date) continue;
     const time = r.timeIt ? parseTime(r.timeIt.s) : null;
-    const gItem = r.line.items.find((i) => i.x > r.dateIt.x && /^\d{1,2}[AR]$/.test(i.s));
+    const gItem = gOf(r);
+    const after = gItem ? r.line.items.filter((i) => i.x > gItem.x) : [];
+    const venue = buildVenue(
+      words(c2, Math.round(r.dateIt.x)),
+      after.filter((i) => Math.round(i.x) < addrX).map((i) => i.s).join(" "),
+      after.filter((i) => Math.round(i.x) >= addrX).map((i) => i.s).join(" "),
+    );
     out.push({
       home,
       away,
@@ -362,6 +474,7 @@ function parseCalendarioRegionale(lines: Line[], pdf: ProgrammaPdf): LndFixture[
       fase: gItem ? (gItem.s.endsWith("R") ? "R" : "A") : null,
       category: r.st.category,
       kind: "programma",
+      venue,
       raw: `${home} - ${away} ${date} ${time ?? "--:--"}`,
       pdf,
     });
@@ -373,7 +486,10 @@ function parseCalendarioRegionale(lines: Line[], pdf: ProgrammaPdf): LndFixture[
 const RE_VAR_HEADER = /^(Ora\s+)?Var\.$/;
 const RE_ORIG_HEADER = /^(Ora\s+)?Orig\.$/;
 function parseVariazioni(lines: Line[], pdf: ProgrammaPdf): LndFixture[] {
-  const out: LndFixture[] = [];
+  type Row = { line: Line; fixture: Omit<LndFixture, "venue"> | null; venueParts: Item[] };
+  const rows: Row[] = [];
+  /** Righe di solo impianto (vanno a capo sopra/sotto la riga della gara). */
+  const venueLines: Line[] = [];
   const st: SectionState = { category: null, giornata: null, fase: null };
   let varX: number | null = null;
   let oraOrigX: number | null = null;
@@ -388,20 +504,28 @@ function parseVariazioni(lines: Line[], pdf: ProgrammaPdf): LndFixture[] {
       continue;
     }
     if (trackSection(l, st)) continue;
+    // Colonna Impianto: tutto ciò che sta oltre "Ora Orig.".
+    const venueFrom = (oraOrigX ?? varX ?? Infinity) + 15;
     const [first, second, ...rest] = l.items;
-    if (!first || !second) continue;
-    const date = parseDate(first.s);
-    const gior = /^(\d{1,2})\s*([AR])$/.exec(second.s);
-    if (!date || !gior?.[1]) continue;
-    if (!/ORBASSANO/i.test(l.text)) continue;
+    const date = first ? parseDate(first.s) : null;
+    const gior = second ? /^(\d{1,2})\s*([AR])$/.exec(second.s) : null;
+    if (!date || !gior?.[1]) {
+      if (l.items.length && l.items.every((i) => i.x >= venueFrom)) venueLines.push(l);
+      continue;
+    }
 
     const names: Item[] = [];
+    const venueParts: Item[] = [];
     let origDate: string | null = null;
     let time: string | null = null;
     for (const it of rest) {
+      if (it.x >= venueFrom) {
+        venueParts.push(it);
+        continue;
+      }
       const d = parseDate(it.s);
       const t = parseTime(it.s);
-      if (!d && !t && !origDate && !time && (oraOrigX === null || it.x < oraOrigX + 20)) {
+      if (!d && !t && !origDate && !time) {
         names.push(it);
         continue;
       }
@@ -416,20 +540,48 @@ function parseVariazioni(lines: Line[], pdf: ProgrammaPdf): LndFixture[] {
       }
     }
     const teams = splitTeams(names);
-    if (!teams || !orbassanoPair(teams[0], teams[1])) continue;
-    out.push({
-      home: teams[0],
-      away: teams[1],
-      date,
-      time,
-      origDate,
-      giornata: Number(gior[1]),
-      fase: gior[2] === "R" ? "R" : "A",
-      category: st.category,
-      kind: "variazione",
-      raw: `${teams[0]} - ${teams[1]} ${date} ${time ?? "orario invariato"}${origDate ? ` (era ${origDate})` : ""}`,
-      pdf,
+    const ours = teams !== null && /ORBASSANO/i.test(l.text) && orbassanoPair(teams[0], teams[1]);
+    rows.push({
+      line: l,
+      venueParts,
+      fixture:
+        ours && teams
+          ? {
+              home: teams[0],
+              away: teams[1],
+              date,
+              time,
+              origDate,
+              giornata: Number(gior[1]),
+              fase: gior[2] === "R" ? "R" : "A",
+              category: st.category,
+              kind: "variazione",
+              raw: `${teams[0]} - ${teams[1]} ${date} ${time ?? "orario invariato"}${origDate ? ` (era ${origDate})` : ""}`,
+              pdf,
+            }
+          : null,
     });
+  }
+
+  // Ogni riga di solo impianto va alla gara più vicina in verticale
+  // (anche se non è nostra: così non "ruba" l'impianto di un'altra).
+  for (const vl of venueLines) {
+    let best: Row | null = null;
+    for (const r of rows) {
+      if (r.line.page !== vl.page) continue;
+      if (!best || Math.abs(r.line.y - vl.y) < Math.abs(best.line.y - vl.y)) best = r;
+    }
+    if (best && Math.abs(best.line.y - vl.y) <= 10) best.venueParts.push(...vl.items);
+  }
+
+  const out: LndFixture[] = [];
+  for (const r of rows) {
+    if (!r.fixture) continue;
+    const blob = [...r.venueParts]
+      .sort((a, b) => b.y - a.y || a.x - b.x)
+      .map((i) => i.s)
+      .join(" ");
+    out.push({ ...r.fixture, venue: venueFromBlob(blob) });
   }
   return out;
 }

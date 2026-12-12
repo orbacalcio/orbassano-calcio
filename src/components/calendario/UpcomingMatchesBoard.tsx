@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, MapPin } from "lucide-react";
 import { MatchDatePill } from "@/components/calendario/MatchDatePill";
 import { TeamLogo } from "@/components/calendario/TeamLogo";
 import { APP_TIME_ZONE } from "@/lib/date";
+import { matchVenue } from "@/lib/venue";
 import type { BoardEntry } from "@/lib/weekly-matches";
 import type { YouthNextMatch } from "@/sanity/fetchers";
 
@@ -71,6 +72,7 @@ function MatchEntryCard({ entry }: { entry: BoardEntry }) {
   const [homeSide, awaySide] = buildSides(match);
   const kickoff = match.isDateTbd ? null : formatKickoff(match.date);
   const competition = match.competition?.shortName ?? match.competition?.name;
+  const venue = matchVenue(match);
   return (
     <li>
       <Link
@@ -97,6 +99,13 @@ function MatchEntryCard({ entry }: { entry: BoardEntry }) {
               {kickoff && <span className="text-ink-hi">Ore {kickoff}</span>}
               {kickoff && competition && " · "}
               {competition}
+            </p>
+          )}
+          {/* Campo: testo semplice (la card è già un link al calendario). */}
+          {venue && (
+            <p className="text-ink-mid -mt-1 flex min-w-0 items-center gap-1 text-xs">
+              <MapPin size={12} className="text-brand-gold shrink-0" aria-hidden />
+              <span className="truncate">{venue.name}</span>
             </p>
           )}
         </div>

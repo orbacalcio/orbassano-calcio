@@ -860,6 +860,8 @@ export type MatchSummary = {
   matchday: number | null;
   home: boolean;
   venue: string | null;
+  /** Indirizzo campo (sync LND); assente nelle query che non lo proiettano. */
+  venueAddress?: string | null;
   status: MatchStatus | null;
   scoreHome: number | null;
   scoreAway: number | null;
@@ -1273,6 +1275,9 @@ export type YouthNextMatch = {
   isOpponentTbd: boolean | null;
   isDateTbd: boolean | null;
   teamSlug: string | null;
+  /** Campo e indirizzo: proiettati solo da upcomingMatchesByTeamSlugsQuery. */
+  venue?: string | null;
+  venueAddress?: string | null;
   /** team.displayName per il nome mostrato accanto al logo Orbassano
    *  (default "Orbassano Calcio" lato consumer se null). */
   ourTeamDisplayName: string | null;

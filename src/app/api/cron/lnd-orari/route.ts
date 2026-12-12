@@ -12,13 +12,13 @@ import { sendTransactionalEmail } from "@/lib/mailer";
 import { isWriteClientConfigured, sanityWriteClient } from "@/sanity/writeClient";
 
 /**
- * Cron Vercel → sync date/orari dai comunicati ufficiali LND.
+ * Cron Vercel → sync date, orari e campi dai comunicati ufficiali LND.
  *
  * Logica in src/lib/lnd/orari.ts: legge gli allegati "programma gare",
  * "calendario gare", "variazioni" e "recuperi" (più le tabelle
  * variazioni nel testo dei comunicati) del C.R. Piemonte VdA e delle
  * delegazioni di Torino e Pinerolo, e aggiorna data/ora delle partite
- * in calendario quando differiscono da quelle ufficiali. Email di
+ * in calendario (e il campo di gioco) quando differiscono da quelli ufficiali. Email di
  * report quando cambia qualcosa o c'è una riga da controllare.
  *
  * Pianificazione (vercel.json, UTC): 04:00 e 18:00 (a Roma 05/06 e
@@ -32,10 +32,13 @@ import { isWriteClientConfigured, sanityWriteClient } from "@/sanity/writeClient
 
 export const maxDuration = 60;
 
-const NOTIFY_TO =
-  process.env.LND_SYNC_NOTIFY_EMAIL ??
-  process.env.CLUB_INBOX_EMAIL ??
-  "info@orbassanocalcio.com";
+/**
+ * Destinatario report: SOLO LND_SYNC_NOTIFY_EMAIL (richiesta utente
+ * 2026-12-12: le email orari non devono andare alla casella del club).
+ * Niente fallback su CLUB_INBOX_EMAIL / info@: se manca, niente email
+ * e un errore nei log.
+ */
+const NOTIFY_TO = process.env.LND_SYNC_NOTIFY_EMAIL?.trim() || null;
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -59,14 +62,17 @@ export async function GET(req: NextRequest) {
     if (report.applied && report.changed.length) revalidateTag("match", "max");
 
     let emailed = false;
-    if (!dry && shouldNotifyOrari(report)) {
+    if (!dry && shouldNotifyOrari(report) && !NOTIFY_TO) {
+      console.error("[lnd-orari] LND_SYNC_NOTIFY_EMAIL non configurato: report non inviato");
+    }
+    if (!dry && shouldNotifyOrari(report) && NOTIFY_TO) {
       const subject = orariSubject(report);
       const res = await sendTransactionalEmail({
         to: NOTIFY_TO,
         subject,
         html: renderEmailShell({
-          eyebrow: "Sync orari LND",
-          title: subject.replace(/^Orari LND: /, ""),
+          eyebrow: "Sync orari e campi LND",
+          title: subject.replace(/^Orari e campi LND: /, ""),
           contentHtml: renderOrariHtml(report),
           footerNote:
             "Email automatica dal sito orbassanocalcio.com · fonte: comunicati ufficiali piemontevda.lnd.it · per bloccare una partita spunta 'Orario fissato a mano' in Studio",

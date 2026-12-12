@@ -4,10 +4,12 @@ import {
   ExternalLink,
   FileText,
   Info,
+  MapPin,
   Play,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { APP_TIME_ZONE, getRomeDateParts } from "@/lib/date";
+import { matchVenue } from "@/lib/venue";
 import type { MatchSummary } from "@/sanity/fetchers";
 import { CompetitionIcon } from "./CompetitionIcon";
 import { MatchDatePill } from "./MatchDatePill";
@@ -144,6 +146,13 @@ export function MatchCard({
   // (Live/Scheduled/Postponed: niente report ancora, solo info.)
   const cardIsAnchor =
     match.status === "finished" && reportHref !== null;
+
+  // Campo (sync LND) solo per le partite ancora da giocare: è
+  // l'informazione che serve a chi deve andarci.
+  const venueInfo =
+    match.status !== "finished" && match.status !== "cancelled"
+      ? matchVenue(match)
+      : null;
 
   // Logo Orbassano: link interno alla scheda squadra, sempre se card non-anchor
   const ourLogoHref = `/squadre/${ourTeamSlug}`;
@@ -323,6 +332,19 @@ export function MatchCard({
             </span>
           )}
         </div>
+        {venueInfo && (
+          <a
+            href={venueInfo.mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={venueInfo.label}
+            aria-label={`Campo: ${venueInfo.label}. Apri su Google Maps`}
+            className="text-ink-mid hover:text-brand-gold relative z-10 inline-flex min-w-0 items-center gap-1 text-[11px] leading-tight transition-colors"
+          >
+            <MapPin size={12} className="text-brand-gold shrink-0" aria-hidden />
+            <span className="truncate">{venueInfo.label}</span>
+          </a>
+        )}
       </div>
 
       {/* Squadra di casa */}

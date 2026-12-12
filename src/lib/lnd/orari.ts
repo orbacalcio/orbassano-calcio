@@ -11,6 +11,7 @@ import {
   findProgrammaPdfs,
   parseProgrammaPdf,
   type LndFixture,
+  type LndVenue,
 } from "./programma";
 
 /**
@@ -58,6 +59,8 @@ export type ScheduleMatch = {
   status: string | null;
   isOpponentTbd: boolean | null;
   isDateTbd: boolean | null;
+  venue: string | null;
+  venueAddress: string | null;
   team: string | null;
   opponentClub: (ClubNames & { shortName?: string | null }) | null;
 };
@@ -65,8 +68,10 @@ export type ScheduleMatch = {
 export type ScheduleChange = {
   match: ScheduleMatch;
   fixture: LndFixture;
-  /** Nuova data/ora come stringa ISO con offset di Roma. */
-  newDate: string;
+  /** Nuova data/ora (ISO con offset di Roma); null se invariata. */
+  newDate: string | null;
+  /** Nuovo campo; null se invariato o non indicato dai comunicati. */
+  newVenue: LndVenue | null;
 };
 
 export type OrariReport = {
@@ -134,7 +139,7 @@ function addDays(isoDate: string, days: number): string {
 const MATCHES_QUERY = `*[_type == "match" && !(_id in path("drafts.**"))
   && dateTime(date) >= dateTime($from) && dateTime(date) <= dateTime($to)
   && status in ["scheduled", "postponed"] && lockSchedule != true]{
-  _id, date, home, matchday, status, isOpponentTbd, isDateTbd,
+  _id, date, home, matchday, status, isOpponentTbd, isDateTbd, venue, venueAddress,
   "team": team->name,
   "opponentClub": opponent->club->{name, shortName}
 } | order(date asc)`;
@@ -245,22 +250,32 @@ export function planOrari(
     // Partita "da definire" o rinviata: va sbloccata anche se data e ora
     // coincidono, ma solo con un orario esplicito nel documento.
     const unlock = (match.isDateTbd === true || match.status === "postponed") && latest.time !== null;
-    if (!differs && !unlock) {
+    const dateChange = differs || unlock;
+    // Campo: dal documento più recente che lo indica (una variazione di
+    // solo orario non lo riporta e vale quello del programma).
+    const venueFix = sorted.find((f) => f.venue !== null);
+    const venue = venueFix?.venue ?? null;
+    const venueChange =
+      venue !== null &&
+      (venue.name !== (match.venue ?? "") || (venue.address ?? "") !== (match.venueAddress ?? ""));
+    if (!dateChange && !venueChange) {
       verified++;
       continue;
     }
-    const newDate = romeLocalToIso(latest.date, time);
+    const newDate = dateChange ? romeLocalToIso(latest.date, time) : null;
     // Mai toccare una partita già iniziata, né spostarla a un orario già
     // passato: la si segnala e basta (il dato ufficiale arriverebbe
     // comunque troppo tardi per essere utile).
-    if (Date.parse(match.date) <= now.getTime() || Date.parse(newDate) <= now.getTime()) {
-      ambiguous.push({
-        fixture: latest,
-        reason: `orario ufficiale ${latest.date} ${time} diverso dal sito, ma la partita è già iniziata o l'orario è passato: non modificata`,
-      });
+    if (Date.parse(match.date) <= now.getTime() || (newDate && Date.parse(newDate) <= now.getTime())) {
+      if (newDate) {
+        ambiguous.push({
+          fixture: latest,
+          reason: `orario ufficiale ${latest.date} ${time} diverso dal sito, ma la partita è già iniziata o l'orario è passato: non modificata`,
+        });
+      }
       continue;
     }
-    changed.push({ match, fixture: latest, newDate });
+    changed.push({ match, fixture: latest, newDate, newVenue: venueChange ? venue : null });
   }
   return { changed, verified, unmatched, ambiguous };
 }
@@ -321,10 +336,8 @@ async function collectFixtures(
 // ----------------------------------------------------------------- apply
 async function applyChanges(client: SanityClient, changes: ScheduleChange[], ranAt: string): Promise<void> {
   if (!changes.length) return;
-  const ops = changes.map(({ match, fixture, newDate }) => {
+  const ops = changes.map(({ match, fixture, newDate, newVenue }) => {
     const set: Record<string, unknown> = {
-      date: newDate,
-      isDateTbd: false,
       lndSchedule: {
         comunicato: describeComunicato(fixture.pdf.ref),
         pdfUrl: fixture.pdf.pdfUrl,
@@ -332,8 +345,16 @@ async function applyChanges(client: SanityClient, changes: ScheduleChange[], ran
         syncedAt: ranAt,
       } satisfies LndSchedule,
     };
-    // Rinviata con nuova data ufficiale: torna in programma.
-    if (match.status === "postponed") set.status = "scheduled";
+    if (newDate) {
+      set.date = newDate;
+      set.isDateTbd = false;
+      // Rinviata con nuova data ufficiale: torna in programma.
+      if (match.status === "postponed") set.status = "scheduled";
+    }
+    if (newVenue) {
+      set.venue = newVenue.name;
+      set.venueAddress = newVenue.address ?? "";
+    }
     return { id: match._id, set };
   });
   // Bozze aperte in Studio: aggiornate anche loro, altrimenti alla
@@ -389,6 +410,15 @@ function itDateTime(iso: string): string {
   return `${d}/${m}/${y} ${time}`;
 }
 
+function changeSummary(c: ScheduleChange): string {
+  const parts: string[] = [];
+  if (c.newDate) parts.push(`orario ${itDateTime(c.match.date)} → ${itDateTime(c.newDate)}`);
+  if (c.newVenue) {
+    parts.push(`campo → ${c.newVenue.name}${c.newVenue.address ? `, ${c.newVenue.address}` : ""}`);
+  }
+  return parts.join(" · ");
+}
+
 function fixtureLabel(f: LndFixture): string {
   return `${f.home} – ${f.away}`;
 }
@@ -403,9 +433,9 @@ export function shouldNotifyOrari(r: OrariReport): boolean {
 
 export function orariSubject(r: OrariReport): string {
   if (r.changed.length) {
-    return `Orari LND: ${r.changed.length} ${r.changed.length === 1 ? "partita aggiornata" : "partite aggiornate"}`;
+    return `Orari e campi LND: ${r.changed.length} ${r.changed.length === 1 ? "partita aggiornata" : "partite aggiornate"}`;
   }
-  return "Orari LND: righe da controllare";
+  return "Orari e campi LND: righe da controllare";
 }
 
 export function renderOrariText(r: OrariReport): string {
@@ -415,9 +445,7 @@ export function renderOrariText(r: OrariReport): string {
   if (r.changed.length) {
     out.push("", "AGGIORNATE:");
     for (const c of r.changed) {
-      out.push(
-        `- ${c.match.team ?? "?"} · ${fixtureLabel(c.fixture)}: ${itDateTime(c.match.date)} → ${itDateTime(c.newDate)} (${describeComunicato(c.fixture.pdf.ref)}, ${c.fixture.pdf.file})`,
-      );
+      out.push(`- ${c.match.team ?? "?"} · ${fixtureLabel(c.fixture)}: ${changeSummary(c)} (${describeComunicato(c.fixture.pdf.ref)}, ${c.fixture.pdf.file})`);
     }
   }
   if (r.ambiguous.length) {
@@ -449,7 +477,7 @@ export function renderOrariHtml(r: OrariReport): string {
       "Partite aggiornate sul sito",
       r.changed.map(
         (c) =>
-          `<strong>${esc(c.match.team ?? "?")}</strong> · ${esc(fixtureLabel(c.fixture))}<br>${esc(itDateTime(c.match.date))} → <strong>${esc(itDateTime(c.newDate))}</strong> · ${link(c.fixture)}`,
+          `<strong>${esc(c.match.team ?? "?")}</strong> · ${esc(fixtureLabel(c.fixture))}<br>${esc(changeSummary(c))} · ${link(c.fixture)}`,
       ),
     ),
     section(
