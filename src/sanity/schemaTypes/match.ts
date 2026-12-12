@@ -116,6 +116,30 @@ export const match = defineType({
       fieldset: "details",
     }),
     defineField({
+      name: "lockSchedule",
+      title: "Orario fissato a mano",
+      description:
+        "Spunta per impedire al sync automatico con i comunicati LND di cambiare data e ora di questa partita (es. accordo fra società non ancora pubblicato dalla federazione).",
+      type: "boolean",
+      initialValue: false,
+      fieldset: "details",
+    }),
+    defineField({
+      name: "lndSchedule",
+      title: "Orario da comunicato LND",
+      description:
+        "Compilato in automatico quando il sync con i comunicati ufficiali LND (programma gare / variazioni) cambia data o ora della partita. Non si modifica a mano.",
+      type: "object",
+      fieldset: "details",
+      readOnly: true,
+      fields: [
+        defineField({ name: "comunicato", title: "Comunicato", type: "string" }),
+        defineField({ name: "pdfUrl", title: "PDF", type: "url" }),
+        defineField({ name: "previousDate", title: "Data/ora precedente", type: "datetime" }),
+        defineField({ name: "syncedAt", title: "Aggiornato il", type: "datetime" }),
+      ],
+    }),
+    defineField({
       name: "home",
       title: "In casa",
       description:

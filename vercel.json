@@ -12,6 +12,14 @@
     {
       "path": "/api/cron/lnd-risultati?digest=mercoledi&ora=solare",
       "schedule": "30 19 * * 3"
+    },
+    {
+      "path": "/api/cron/lnd-orari?turno=mattina",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/lnd-orari?turno=sera",
+      "schedule": "0 18 * * *"
     }
   ]
 }

@@ -14,6 +14,7 @@
     "matches-template": "tsx scripts/generate-matches-template.ts",
     "import-matches": "tsx --env-file=.env.local scripts/import-matches.ts",
     "sync-risultati": "tsx --env-file=.env.local scripts/sync-risultati-lnd.ts",
+    "sync-orari": "tsx --env-file=.env.local scripts/sync-orari-lnd.ts",
     "compress": "node scripts/compress-photos.mjs",
     "typecheck": "tsc --noEmit"
   },
