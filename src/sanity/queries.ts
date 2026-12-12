@@ -564,6 +564,49 @@ export const nextMatchesByTeamSlugsQuery = defineQuery(`
   }
 `);
 
+// Tutte le partite in programma per un set di team slug a partire da
+// $from (ISO). Usata dal blocco "Le prossime partite" della pagina hub
+// /calendario, che seleziona lato server la prossima partita di ogni
+// squadra piu' le eventuali altre della stessa settimana (turni
+// infrasettimanali / recuperi). $from e' passato dal consumer (e non
+// now()) per tenere visibile una partita in corso per qualche ora dopo
+// il fischio d'inizio, finche' il sync LND non la segna "finished".
+export const upcomingMatchesByTeamSlugsQuery = defineQuery(`
+  *[_type == "match"
+    && team->slug.current in $slugs
+    && team->isActive != false
+    && status == "scheduled"
+    && date > $from]
+  | order(date asc){
+    _id,
+    date,
+    home,
+    isOpponentTbd,
+    isDateTbd,
+    "teamSlug": team->slug.current,
+    "ourTeamDisplayName": team->displayName,
+    "competition": competition->{
+      shortName,
+      name,
+      group,
+      season,
+      defaultReportLink,
+      externalRankingUrl,
+      externalStatisticheUrl
+    },
+    "opponent": opponent->{
+      "club": club->{
+        _id,
+        name,
+        shortName,
+        "slug": slug.current,
+        "logo": logo.asset->url,
+        primaryColor
+      }
+    }
+  }
+`);
+
 // Ultima partita giocata per un set di team slug (Settore Giovanile +
 // Juniores). Stesso pattern di nextMatchesByTeamSlugsQuery ma filtra
 // status="finished" e ordina date desc. Payload include scoreHome/

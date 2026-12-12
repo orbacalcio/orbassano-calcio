@@ -1,12 +1,57 @@
 import type { Metadata } from "next";
+import {
+  UpcomingMatchesBoard,
+  selectWeeklyEntries,
+  type BoardTeam,
+} from "@/components/calendario/UpcomingMatchesBoard";
 import { SocietaHubCard } from "@/components/societa/SocietaHubCard";
 import { NeverGiveUpBanner } from "@/components/squadre/NeverGiveUpBanner";
 import { Container } from "@/components/ui/Container";
 import { HeaderMotif } from "@/components/ui/HeaderMotif";
 import { RevealOnScroll } from "@/components/ui/RevealOnScroll";
 import { sanityClient } from "@/sanity/client";
-import { fetchTeamsByCategory } from "@/sanity/fetchers";
+import {
+  fetchTeamsList,
+  fetchUpcomingMatchesByTeamSlugs,
+  type TeamSummary,
+} from "@/sanity/fetchers";
 import { settingsQuery } from "@/sanity/queries";
+
+// Il blocco "Le prossime partite" dipende dall'ora corrente (la finestra
+// scorre anche senza modifiche ai match): rigenerazione ISR ogni 30
+// minuti, oltre all'invalidazione immediata via tag "match"/"team".
+export const revalidate = 1800;
+
+// Una partita resta nel blocco fino a 3 ore dopo il fischio d'inizio
+// (il link condiviso sui social non deve "perderla" mentre si gioca).
+const KEEP_AFTER_KICKOFF_MS = 3 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+// Categorie con partite ufficiali (Scuola Calcio esclusa).
+const MATCH_CATEGORIES = new Set(["Prima Squadra", "Juniores", "Settore Giovanile"]);
+
+/**
+ * Label "media" da docs/TERMINOLOGY.md: "Allievi U17", "Juniores U19",
+ * "Prima Squadra". Il nome CMS della Juniores e' solo "Under 19".
+ */
+function boardLabel(team: TeamSummary): string {
+  const compact = team.name.replace(/Under\s+(\d+)/i, "U$1");
+  if (team.category === "Juniores" && !/juniores/i.test(compact)) {
+    return `Juniores ${compact}`;
+  }
+  return compact;
+}
+
+/**
+ * Inizio della finestra "prossime partite", arrotondato all'ora: chiave
+ * di cache stabile per la fetch Sanity (un ISO al millisecondo la
+ * invaliderebbe a ogni render).
+ */
+function upcomingWindowStartIso(): string {
+  const fromMs =
+    Math.floor((Date.now() - KEEP_AFTER_KICKOFF_MS) / HOUR_MS) * HOUR_MS;
+  return new Date(fromMs).toISOString();
+}
 
 export const metadata: Metadata = {
   alternates: { canonical: "/calendario" },
@@ -20,6 +65,10 @@ export const metadata: Metadata = {
 };
 
 /**
+ * In testa (sotto l'H1) il blocco "Le prossime partite": la prossima
+ * partita di ogni squadra attiva + le eventuali altre della stessa
+ * settimana (doppie elencate). Vedi UpcomingMatchesBoard.
+ *
  * Pagina hub /calendario: 3 card numerate stile TeamsCards homepage
  * (numero gigante gold/40 + titolo + descrizione + CTA "Esplora" al
  * hover). Ogni card linka al rispettivo calendario:
@@ -51,7 +100,7 @@ type CalendarioPageSettings = {
 
 const FALLBACK_HEADER = {
   eyebrow: "Calendari",
-  title: "Tutte le partite di tutte le squadre",
+  title: "Le prossime partite",
   subtitle:
     "Scegli una squadra per accedere al calendario completo del campionato, alle amichevoli e ai risultati. Dalla Prima Squadra al Settore Giovanile, ogni gruppo ha la sua agenda aggiornata.",
 };
@@ -111,11 +160,23 @@ export default async function CalendarioPage() {
   // ha almeno una squadra attiva (team.isActive): una categoria non
   // iscritta quest'anno non deve avere una card che porta a un 404.
   // fetchTeamsByCategory filtra gia' isActive != false lato query.
-  const [settings, juniores, scolastico] = await Promise.all([
+  const [settings, teams] = await Promise.all([
     fetchCalendarioPageSettings(),
-    fetchTeamsByCategory("Juniores"),
-    fetchTeamsByCategory("Settore Giovanile"),
+    fetchTeamsList(),
   ]);
+  const juniores = teams.filter((t) => t.category === "Juniores");
+  const scolastico = teams.filter((t) => t.category === "Settore Giovanile");
+  // fetchTeamsList e' gia' ordinata per team.order (Prima Squadra,
+  // Juniores, U17 ... U14) e filtrata isActive.
+  const boardTeams: BoardTeam[] = teams
+    .filter((t) => MATCH_CATEGORIES.has(t.category))
+    .map((t) => ({ slug: t.slug, label: boardLabel(t) }));
+  const upcoming = await fetchUpcomingMatchesByTeamSlugs(
+    boardTeams.map((t) => t.slug),
+    upcomingWindowStartIso(),
+    revalidate,
+  );
+  const boardEntries = selectWeeklyEntries(boardTeams, upcoming);
   const cmsSections = settings.calendarioPageSections ?? [];
   const activeSlots = CARD_SLOTS.filter((slot) => {
     if (slot.category === "Juniores") return juniores.length > 0;
@@ -160,18 +221,21 @@ export default async function CalendarioPage() {
           className="bg-brand-blue/15 pointer-events-none absolute top-1/2 left-1/2 h-96 w-[60rem] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[140px]"
         />
         <HeaderMotif variant="pitch" />
-        <Container className="relative py-16 lg:py-24" size="wide">
-          <div className="flex max-w-3xl flex-col gap-4">
+        {/* Ordine richiesto (2026-12-12, link condiviso sui social ogni
+            settimana, traffico quasi tutto da smartphone): H1 → prossime
+            partite subito sotto, senza testo in mezzo → banner Never
+            Give Up → descrizione → card calendari 01/02/03. Padding
+            ridotto su mobile per portare le partite above the fold. */}
+        <Container className="relative py-8 md:py-14 lg:py-20" size="wide">
+          <div className="mb-6 flex flex-col gap-2 md:mb-8 md:gap-3">
             <span className="text-brand-gold font-display text-sm font-bold tracking-[0.2em] uppercase md:text-base">
               {header.eyebrow}
             </span>
-            <h1 className="font-display text-ink-hi text-5xl leading-[0.92] font-extrabold tracking-[0.005em] uppercase md:text-6xl lg:text-7xl">
+            <h1 className="font-display text-ink-hi text-4xl leading-[0.92] font-extrabold tracking-[0.005em] uppercase sm:text-5xl md:text-6xl lg:text-7xl">
               {header.title}
             </h1>
-            <p className="text-ink-mid text-base leading-relaxed lg:text-lg">
-              {header.subtitle}
-            </p>
           </div>
+          <UpcomingMatchesBoard entries={boardEntries} />
         </Container>
       </header>
 
@@ -181,7 +245,10 @@ export default async function CalendarioPage() {
       <NeverGiveUpBanner />
 
       <section className="bg-light-bg-0">
-        <Container className="py-16 lg:py-20" size="wide">
+        <Container className="py-12 lg:py-20" size="wide">
+          <p className="text-light-ink-mid mb-8 max-w-3xl text-base leading-relaxed lg:mb-10 lg:text-lg">
+            {header.subtitle}
+          </p>
           <RevealOnScroll>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {cards.map((card) => (

@@ -16,6 +16,7 @@ import {
   latestGalleryQuery,
   allGallerySlugsQuery,
   lastMatchesByTeamSlugsQuery,
+  upcomingMatchesByTeamSlugsQuery,
   mainSponsorsQuery,
   technicalStaffQuery,
   matchesBySettoreGiovanileQuery,
@@ -1309,6 +1310,32 @@ export async function fetchNextMatchesByTeamSlugs(
   } catch (err) {
     console.error("[fetchNextMatchesByTeamSlugs]", { slugs }, err);
     return slugs.map((slug) => ({ slug, match: null }));
+  }
+}
+
+/**
+ * Tutte le partite scheduled degli slug richiesti con data > fromIso,
+ * in ordine cronologico. La selezione "prossima + stessa settimana" la
+ * fa il consumer (pagina /calendario). `revalidate` esplicito: la
+ * finestra temporale scorre anche senza modifiche ai documenti match,
+ * quindi non basta l'invalidazione via tag.
+ */
+export async function fetchUpcomingMatchesByTeamSlugs(
+  slugs: string[],
+  fromIso: string,
+  revalidateSeconds: number,
+): Promise<YouthNextMatch[]> {
+  if (slugs.length === 0) return [];
+  try {
+    const data = (await sanityClient.fetch(
+      upcomingMatchesByTeamSlugsQuery,
+      { slugs, from: fromIso },
+      { next: { tags: ["match"], revalidate: revalidateSeconds } },
+    )) as YouthNextMatch[] | null;
+    return data ?? [];
+  } catch (err) {
+    console.error("[fetchUpcomingMatchesByTeamSlugs]", { slugs }, err);
+    return [];
   }
 }
 
