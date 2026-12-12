@@ -12,7 +12,7 @@ import { loadWeeklyMatches, type BoardEntry } from "@/lib/weekly-matches";
  * call to action.
  *
  * Formato "acchiappa click" (richiesta 2026-12-12): la story NON elenca
- * le partite. Mostra solo quante sono, quali categorie scendono in
+ * le partite. Mostra solo quante squadre giocano, quali categorie scendono in
  * campo e le domande a cui risponde il sito (contro chi, a che ora,
  * dove): l'unico modo per saperlo è toccare il link. Dati dallo stesso
  * blocco in testa a /calendario (lib/weekly-matches).
@@ -117,8 +117,11 @@ export async function GET() {
 
   const total = entries.length;
   const chips = categoryChips(entries);
+  // Il numerone conta le SQUADRE in campo (richiesta 2026-12-12), non le
+  // partite: una squadra con due gare in settimana conta una volta sola.
+  const teamsInCampo = new Set(entries.map((e) => e.team.slug)).size;
   const logoSrc = `data:image/png;base64,${ourLogo.toString("base64")}`;
-  const bigNumber = String(total);
+  const bigNumber = String(teamsInCampo);
   // Una cifra: gigante. Due cifre: più piccolo per stare accanto al testo.
   const numberSize = bigNumber.length > 1 ? 400 : 520;
 
@@ -161,9 +164,9 @@ export async function GET() {
               </div>
               <div style={{ display: "flex", flexDirection: "column", textTransform: "uppercase" }}>
                 <div style={{ display: "flex", fontSize: 128, fontWeight: 900, lineHeight: 0.9 }}>
-                  {total === 1 ? "Partita" : "Partite"}
+                  {teamsInCampo === 1 ? "Squadra" : "Squadre"}
                 </div>
-                <div style={{ display: "flex", fontSize: 128, fontWeight: 900, lineHeight: 0.9, color: C.red }}>
+                <div style={{ display: "flex", fontSize: 128, fontWeight: 900, lineHeight: 0.9, color: C.red, marginTop: 22 }}>
                   In campo
                 </div>
               </div>
