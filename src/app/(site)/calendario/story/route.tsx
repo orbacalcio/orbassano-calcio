@@ -30,7 +30,7 @@ const WIDTH = 1080;
 const HEIGHT = 1920;
 const SIDE = 72;
 // Logo ufficiale 812x1000: proporzioni rispettate.
-const LOGO_H = 240;
+const LOGO_H = 270;
 const LOGO_W = Math.round((LOGO_H * 812) / 1000);
 
 const C = {
@@ -197,7 +197,7 @@ export async function GET() {
             </div>
 
             {/* Le domande (la risposta è sul sito) + logo grande a destra */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 36 }}>
+            <div style={{ display: "flex", alignItems: "center", marginTop: 36 }}>
             <div
               style={{
                 display: "flex",
@@ -218,8 +218,12 @@ export async function GET() {
                 Dove<span style={{ color: C.gold }}>?</span>
               </div>
             </div>
-            {/* eslint-disable-next-line @next/next/no-img-element -- satori richiede <img> */}
-            <img src={logoSrc} alt="" width={LOGO_W} height={LOGO_H} />
+            {/* Logo centrato nello spazio a destra delle domande (non
+                attaccato al bordo: lasciava un buco al centro) */}
+            <div style={{ display: "flex", flexGrow: 1, justifyContent: "center" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- satori richiede <img> */}
+              <img src={logoSrc} alt="" width={LOGO_W} height={LOGO_H} />
+            </div>
             </div>
 
             {/* Call to action: sotto resta la fascia libera per lo sticker Link */}
