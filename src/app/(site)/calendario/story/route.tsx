@@ -9,7 +9,8 @@ import { loadWeeklyMatches, type BoardEntry } from "@/lib/weekly-matches";
  * /calendario. Uso: ogni settimana si apre /calendario/story, si salva
  * l'immagine, la si pubblica come story e si aggiunge lo sticker Link
  * verso orbassanocalcio.com/calendario nella fascia libera sotto la
- * call to action.
+ * call to action (~1330-1650px: spazio anche per uno sticker
+ * ingrandito, richiesta 2026-12-12).
  *
  * Formato "acchiappa click" (richiesta 2026-12-12): la story NON elenca
  * le partite. Mostra solo quante squadre giocano, quali categorie scendono in
@@ -29,7 +30,7 @@ const WIDTH = 1080;
 const HEIGHT = 1920;
 const SIDE = 72;
 // Logo ufficiale 812x1000: proporzioni rispettate.
-const LOGO_H = 290;
+const LOGO_H = 240;
 const LOGO_W = Math.round((LOGO_H * 812) / 1000);
 
 const C = {
@@ -126,7 +127,7 @@ export async function GET() {
   const logoSrc = `data:image/png;base64,${ourLogo.toString("base64")}`;
   const bigNumber = String(teamsInCampo);
   // Una cifra: gigante. Due cifre: più piccolo per stare accanto al testo.
-  const numberSize = bigNumber.length > 1 ? 400 : 520;
+  const numberSize = bigNumber.length > 1 ? 340 : 440;
 
   return new ImageResponse(
     (
@@ -157,34 +158,34 @@ export async function GET() {
         </div>
 
         {total > 0 ? (
-          <div style={{ position: "absolute", top: 400, left: SIDE, right: SIDE, display: "flex", flexDirection: "column" }}>
+          <div style={{ position: "absolute", top: 380, left: SIDE, right: SIDE, display: "flex", flexDirection: "column" }}>
             {/* Numerone */}
             <div style={{ display: "flex", alignItems: "center", gap: 36, marginLeft: -10 }}>
               <div style={{ display: "flex", fontSize: numberSize, fontWeight: 900, lineHeight: 0.8 }}>
                 {bigNumber}
               </div>
               <div style={{ display: "flex", flexDirection: "column", textTransform: "uppercase" }}>
-                <div style={{ display: "flex", fontSize: 128, fontWeight: 900, lineHeight: 0.9 }}>
+                <div style={{ display: "flex", fontSize: 112, fontWeight: 900, lineHeight: 0.9 }}>
                   {teamsInCampo === 1 ? "Squadra" : "Squadre"}
                 </div>
-                <div style={{ display: "flex", fontSize: 128, fontWeight: 900, lineHeight: 0.9, color: C.red, marginTop: 22 }}>
+                <div style={{ display: "flex", fontSize: 112, fontWeight: 900, lineHeight: 0.9, color: C.red, marginTop: 18 }}>
                   In campo
                 </div>
               </div>
             </div>
 
             {/* Categorie in campo, senza avversari */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 56 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 40 }}>
               {chips.map((chip) => (
                 <div
                   key={chip}
                   style={{
                     display: "flex",
-                    padding: "12px 22px",
+                    padding: "10px 20px",
                     borderRadius: 999,
                     border: `3px solid ${C.border}`,
                     backgroundColor: C.surface1,
-                    fontSize: 36,
+                    fontSize: 33,
                     fontWeight: 800,
                     letterSpacing: 2,
                     textTransform: "uppercase",
@@ -196,12 +197,12 @@ export async function GET() {
             </div>
 
             {/* Le domande (la risposta è sul sito) + logo grande a destra */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 48 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 36 }}>
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                fontSize: 88,
+                fontSize: 80,
                 fontWeight: 900,
                 lineHeight: 1,
                 textTransform: "uppercase",
@@ -219,6 +220,25 @@ export async function GET() {
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element -- satori richiede <img> */}
             <img src={logoSrc} alt="" width={LOGO_W} height={LOGO_H} />
+            </div>
+
+            {/* Call to action: sotto resta la fascia libera per lo sticker Link */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 18,
+                marginTop: 44,
+                fontSize: 50,
+                fontWeight: 900,
+                letterSpacing: 4,
+                color: C.gold,
+                textTransform: "uppercase",
+              }}
+            >
+              Scoprilo sul sito
+              <ArrowDown />
             </div>
           </div>
         ) : (
@@ -241,33 +261,11 @@ export async function GET() {
           </div>
         )}
 
-        {/* Call to action: lo sticker Link va subito sotto (fascia 1500-1600) */}
-        <div
-          style={{
-            position: "absolute",
-            top: 1440,
-            left: SIDE,
-            right: SIDE,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 18,
-            fontSize: 50,
-            fontWeight: 900,
-            letterSpacing: 4,
-            color: C.gold,
-            textTransform: "uppercase",
-          }}
-        >
-          Scoprilo sul sito
-          <ArrowDown />
-        </div>
-
         {/* Firma: zona coperta dalla barra risposta, solo decorativa */}
         <div
           style={{
             position: "absolute",
-            bottom: 150,
+            bottom: 100,
             left: 0,
             right: 0,
             display: "flex",

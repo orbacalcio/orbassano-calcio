@@ -423,21 +423,6 @@ function fixtureLabel(f: LndFixture): string {
   return `${f.home} – ${f.away}`;
 }
 
-function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-export function shouldNotifyOrari(r: OrariReport): boolean {
-  return r.changed.length > 0 || r.unmatched.length > 0 || r.ambiguous.length > 0;
-}
-
-export function orariSubject(r: OrariReport): string {
-  if (r.changed.length) {
-    return `Orari e campi LND: ${r.changed.length} ${r.changed.length === 1 ? "partita aggiornata" : "partite aggiornate"}`;
-  }
-  return "Orari e campi LND: righe da controllare";
-}
-
 export function renderOrariText(r: OrariReport): string {
   const out: string[] = [];
   out.push(`Sync orari LND · ${r.ranAt}${r.applied ? "" : " · ANTEPRIMA (nessuna scrittura)"}`);
@@ -461,33 +446,4 @@ export function renderOrariText(r: OrariReport): string {
     for (const e of r.errors) out.push(`- ${e}`);
   }
   return out.join("\n");
-}
-
-export function renderOrariHtml(r: OrariReport): string {
-  const section = (title: string, rows: string[]) =>
-    rows.length
-      ? `<h3 style="margin:24px 0 8px;font-size:16px;">${esc(title)}</h3><ul style="margin:0;padding-left:18px;line-height:1.6;">${rows
-          .map((x) => `<li>${x}</li>`)
-          .join("")}</ul>`
-      : "";
-  const link = (f: LndFixture) =>
-    `<a href="${esc(f.pdf.pdfUrl)}" style="color:#1d4ed8;">${esc(describeComunicato(f.pdf.ref))}</a>`;
-  return [
-    section(
-      "Partite aggiornate sul sito",
-      r.changed.map(
-        (c) =>
-          `<strong>${esc(c.match.team ?? "?")}</strong> · ${esc(fixtureLabel(c.fixture))}<br>${esc(changeSummary(c))} · ${link(c.fixture)}`,
-      ),
-    ),
-    section(
-      "Da controllare a mano",
-      r.ambiguous.map((a) => `${esc(a.fixture.raw)}: ${esc(a.reason)} · ${link(a.fixture)}`),
-    ),
-    section(
-      "Nel comunicato ma non trovate in calendario",
-      r.unmatched.map((f) => `${esc(f.raw)} · ${link(f)}`),
-    ),
-    section("Errori di lettura", r.errors.map(esc)),
-  ].join("");
 }
