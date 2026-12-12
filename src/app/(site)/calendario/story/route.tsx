@@ -28,6 +28,9 @@ export const revalidate = 1800;
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const SIDE = 72;
+// Logo ufficiale 812x1000: proporzioni rispettate.
+const LOGO_H = 290;
+const LOGO_W = Math.round((LOGO_H * 812) / 1000);
 
 const C = {
   surface0: "#0a1428",
@@ -142,9 +145,7 @@ export async function GET() {
         }}
       >
         {/* Testata */}
-        <div style={{ position: "absolute", top: 250, left: SIDE, right: SIDE, display: "flex", alignItems: "center", gap: 28 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- satori richiede <img> */}
-          <img src={logoSrc} alt="" width={89} height={110} />
+        <div style={{ position: "absolute", top: 250, left: SIDE, right: SIDE, display: "flex", alignItems: "center" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ display: "flex", fontSize: 30, fontWeight: 700, letterSpacing: 7, color: C.inkMid, textTransform: "uppercase" }}>
               Orbassano Calcio
@@ -194,12 +195,12 @@ export async function GET() {
               ))}
             </div>
 
-            {/* Le domande: la risposta è sul sito */}
+            {/* Le domande (la risposta è sul sito) + logo grande a destra */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 48 }}>
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                marginTop: 64,
                 fontSize: 88,
                 fontWeight: 900,
                 lineHeight: 1,
@@ -215,6 +216,9 @@ export async function GET() {
               <div style={{ display: "flex" }}>
                 Dove<span style={{ color: C.gold }}>?</span>
               </div>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element -- satori richiede <img> */}
+            <img src={logoSrc} alt="" width={LOGO_W} height={LOGO_H} />
             </div>
           </div>
         ) : (
@@ -237,11 +241,11 @@ export async function GET() {
           </div>
         )}
 
-        {/* Call to action: lo sticker Link va subito sotto (fascia 1480-1590) */}
+        {/* Call to action: lo sticker Link va subito sotto (fascia 1500-1600) */}
         <div
           style={{
             position: "absolute",
-            top: 1410,
+            top: 1440,
             left: SIDE,
             right: SIDE,
             display: "flex",
