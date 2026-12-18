@@ -1,12 +1,10 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { getRomeDateParts } from "@/lib/date";
 import {
-  loadWeeklyMatches,
-  nearestWeekEntries,
-  type BoardEntry,
-} from "@/lib/weekly-matches";
+  SOCIAL_COLORS as C,
+  loadSocialAssets,
+  loadWeeklySocialData,
+  logoWidth,
+} from "@/lib/weekly-social";
 
 /**
  * Story Instagram / Facebook (1080x1920) per portare i follower su
@@ -33,72 +31,8 @@ export const revalidate = 1800;
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const SIDE = 72;
-// Logo ufficiale 812x1000: proporzioni rispettate.
 const LOGO_H = 270;
-const LOGO_W = Math.round((LOGO_H * 812) / 1000);
-
-const C = {
-  surface0: "#0a1428",
-  surface1: "#0f1d38",
-  blue: "#213f8c",
-  red: "#e91f22",
-  gold: "#dfb16c",
-  white: "#f5f7fa",
-  inkMid: "#a8b5cc",
-  border: "rgba(223,177,108,0.55)",
-};
-
-const DAYS_LONG = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"];
-const MONTHS_LONG = [
-  "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
-  "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
-];
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Utc-midnight del giorno italiano (per confronti fra giorni). */
-function romeDayStamp(iso: string): number {
-  const { year, month, day } = getRomeDateParts(iso);
-  return Date.UTC(year, month, day);
-}
-
-/**
- * Eyebrow con l'intervallo: "Weekend 12–13 dicembre" se tutte le
- * partite stanno in un sabato+domenica, "Dal 15 al 20 dicembre" se in
- * 7 giorni, altrimenti "Le prossime partite" (es. sosta natalizia con
- * alcune squadre già a gennaio).
- */
-function rangeLabel(entries: BoardEntry[]): string {
-  const dated = entries.filter((e) => !e.match.isDateTbd).map((e) => e.match.date);
-  if (dated.length === 0) return "Le prossime partite";
-  const stamps = dated.map(romeDayStamp);
-  const min = Math.min(...stamps);
-  const max = Math.max(...stamps);
-  if (max - min > 6 * DAY_MS) return "Le prossime partite";
-  const a = new Date(min);
-  const b = new Date(max);
-  const monthA = MONTHS_LONG[a.getUTCMonth()] ?? "";
-  const monthB = MONTHS_LONG[b.getUTCMonth()] ?? "";
-  if (min === max) return `${DAYS_LONG[a.getUTCDay()] ?? ""} ${a.getUTCDate()} ${monthA}`;
-  const span =
-    monthA === monthB
-      ? `${a.getUTCDate()}–${b.getUTCDate()} ${monthB}`
-      : `${a.getUTCDate()} ${monthA} – ${b.getUTCDate()} ${monthB}`;
-  const allWeekend = dated.every((iso) => {
-    const wd = getRomeDateParts(iso).weekday;
-    return wd === 0 || wd === 6;
-  });
-  if (allWeekend && max - min <= DAY_MS) return `Weekend ${span}`;
-  return monthA === monthB
-    ? `Dal ${a.getUTCDate()} al ${b.getUTCDate()} ${monthB}`
-    : `Dal ${a.getUTCDate()} ${monthA} al ${b.getUTCDate()} ${monthB}`;
-}
-
-/** Categorie in campo, nell'ordine squadre; "×2" se giocano due volte. */
-function categoryChips(entries: BoardEntry[]): string[] {
-  const counts = new Map<string, number>();
-  for (const e of entries) counts.set(e.team.label, (counts.get(e.team.label) ?? 0) + 1);
-  return [...counts].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label));
-}
+const LOGO_W = logoWidth(LOGO_H);
 
 function ArrowDown() {
   return (
@@ -115,23 +49,9 @@ function ArrowDown() {
 }
 
 export async function GET() {
-  const [{ entries: allEntries }, black, extraBold, bold, ourLogo] = await Promise.all([
-    loadWeeklyMatches(),
-    readFile(join(process.cwd(), "font", "static", "BigShoulders-Black.ttf")),
-    readFile(join(process.cwd(), "font", "static", "BigShoulders-ExtraBold.ttf")),
-    readFile(join(process.cwd(), "font", "static", "BigShoulders-Bold.ttf")),
-    readFile(join(process.cwd(), "public", "Logo_Orbassano_2K.png")),
-  ]);
+  const [{ total, teamsInCampo, chips, range }, { fonts, logoSrc }] =
+    await Promise.all([loadWeeklySocialData(), loadSocialAssets()]);
 
-  // Solo la settimana più vicina (vedi nearestWeekEntries): niente
-  // squadre che giocano dopo la sosta.
-  const entries = nearestWeekEntries(allEntries);
-  const total = entries.length;
-  const chips = categoryChips(entries);
-  // Il numerone conta le SQUADRE in campo (richiesta 2026-12-12), non le
-  // partite: una squadra con due gare in settimana conta una volta sola.
-  const teamsInCampo = new Set(entries.map((e) => e.team.slug)).size;
-  const logoSrc = `data:image/png;base64,${ourLogo.toString("base64")}`;
   const bigNumber = String(teamsInCampo);
   // Una cifra: gigante. Due cifre: più piccolo per stare accanto al testo.
   const numberSize = bigNumber.length > 1 ? 340 : 440;
@@ -159,7 +79,7 @@ export async function GET() {
               Orbassano Calcio
             </div>
             <div style={{ display: "flex", fontSize: 42, fontWeight: 800, letterSpacing: 5, color: C.gold, textTransform: "uppercase" }}>
-              {rangeLabel(entries)}
+              {range}
             </div>
           </div>
         </div>
@@ -296,11 +216,7 @@ export async function GET() {
     {
       width: WIDTH,
       height: HEIGHT,
-      fonts: [
-        { name: "Big Shoulders", data: bold, weight: 700, style: "normal" },
-        { name: "Big Shoulders", data: extraBold, weight: 800, style: "normal" },
-        { name: "Big Shoulders", data: black, weight: 900, style: "normal" },
-      ],
+      fonts,
       headers: {
         "X-Robots-Tag": "noindex",
         "Content-Disposition": 'inline; filename="orbassano-prossime-partite.png"',

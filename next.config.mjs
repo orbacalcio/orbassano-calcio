@@ -175,18 +175,23 @@ const securityHeaders = [
  */
 const comingSoonActive = process.env.COMING_SOON_MODE === "true";
 
+/** Font e logo letti dalle grafiche social (lib/weekly-social). */
+const SOCIAL_IMAGE_FILES = [
+  "./font/static/BigShoulders-Bold.ttf",
+  "./font/static/BigShoulders-ExtraBold.ttf",
+  "./font/static/BigShoulders-Black.ttf",
+  "./public/Logo_Orbassano_2K.png",
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // La story social /calendario/story legge font e logo da filesystem
-  // (readFile + process.cwd()): li includiamo esplicitamente nel bundle
-  // della function Vercel, il tracing automatico non li vede.
+  // Story e post social (/calendario/story, /calendario/post) leggono
+  // font e logo da filesystem (readFile + process.cwd(), lib/weekly-social):
+  // li includiamo esplicitamente nel bundle della function Vercel, il
+  // tracing automatico non li vede.
   outputFileTracingIncludes: {
-    "/calendario/story": [
-      "./font/static/BigShoulders-Bold.ttf",
-      "./font/static/BigShoulders-ExtraBold.ttf",
-      "./font/static/BigShoulders-Black.ttf",
-      "./public/Logo_Orbassano_2K.png",
-    ],
+    "/calendario/story": SOCIAL_IMAGE_FILES,
+    "/calendario/post": SOCIAL_IMAGE_FILES,
   },
   experimental: {
     // Abilita il componente <ViewTransition> di React (Next 16):
