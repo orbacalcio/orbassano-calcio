@@ -98,6 +98,22 @@ export function selectWeeklyEntries(
 }
 
 /**
+ * Solo le partite della settimana (lun-dom, Europe/Rome) più vicina.
+ * Serve alla story social: il blocco di /calendario mostra la prossima
+ * partita di OGNI squadra, anche se cade dopo la sosta (es. 19-20/12
+ * con U17/U16/U15 già a gennaio), mentre la story deve contare solo chi
+ * scende in campo questa settimana. Le partite con data TBD restano
+ * fuori; se nessuna partita ha una data certa si torna l'elenco intero.
+ */
+export function nearestWeekEntries(entries: BoardEntry[]): BoardEntry[] {
+  const dated = entries.filter((e) => !e.match.isDateTbd);
+  if (dated.length === 0) return entries;
+  const weeks = dated.map((e) => romeWeekKey(e.match.date)).sort();
+  const nearest = weeks[0];
+  return dated.filter((e) => romeWeekKey(e.match.date) === nearest);
+}
+
+/**
  * Carica squadre attive (ordinate per team.order: Prima Squadra,
  * Juniores, U17 ... U14) e partite in programma, e applica la
  * selezione settimanale. Ritorna anche la lista squadre per i consumer

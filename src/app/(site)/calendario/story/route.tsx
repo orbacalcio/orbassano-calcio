@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { getRomeDateParts } from "@/lib/date";
-import { loadWeeklyMatches, type BoardEntry } from "@/lib/weekly-matches";
+import {
+  loadWeeklyMatches,
+  nearestWeekEntries,
+  type BoardEntry,
+} from "@/lib/weekly-matches";
 
 /**
  * Story Instagram / Facebook (1080x1920) per portare i follower su
@@ -111,7 +115,7 @@ function ArrowDown() {
 }
 
 export async function GET() {
-  const [{ entries }, black, extraBold, bold, ourLogo] = await Promise.all([
+  const [{ entries: allEntries }, black, extraBold, bold, ourLogo] = await Promise.all([
     loadWeeklyMatches(),
     readFile(join(process.cwd(), "font", "static", "BigShoulders-Black.ttf")),
     readFile(join(process.cwd(), "font", "static", "BigShoulders-ExtraBold.ttf")),
@@ -119,6 +123,9 @@ export async function GET() {
     readFile(join(process.cwd(), "public", "Logo_Orbassano_2K.png")),
   ]);
 
+  // Solo la settimana più vicina (vedi nearestWeekEntries): niente
+  // squadre che giocano dopo la sosta.
+  const entries = nearestWeekEntries(allEntries);
   const total = entries.length;
   const chips = categoryChips(entries);
   // Il numerone conta le SQUADRE in campo (richiesta 2026-12-12), non le
